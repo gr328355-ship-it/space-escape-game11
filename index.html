@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Space Escape — Detailed Project</title>
+<style>
+:root {
+  --panel-bg: rgba(0,0,30,0.85);
+  --accent-color: #00f0ff;
+  --text-color: #ffffff;
+}
+
+body {
+  margin:0;
+  font-family:'Arial',sans-serif;
+  background:#000;
+  overflow:hidden;
+  color:var(--text-color);
+}
+
+canvas {
+  display:block;
+  width:100%;
+  height:100vh;
+}
+
+#infoPanel {
+  position:absolute;
+  right:16px;
+  top:16px;
+  width:380px;
+  max-height:80vh;
+  background:var(--panel-bg);
+  border-radius:12px;
+  padding:16px;
+  overflow-y:auto;
+  display:none;
+  z-index:10;
+}
+
+#infoPanel h3{
+  margin-top:0;
+  color:var(--accent-color);
+}
+
+#togglePanelBtn {
+  position:absolute;
+  top:16px;
+  left:16px;
+  z-index:10;
+  background:var(--panel-bg);
+  border:1px solid var(--accent-color);
+  border-radius:6px;
+  color:var(--accent-color);
+  padding:8px 12px;
+  cursor:pointer;
+  font-size:14px;
+}
+
+#togglePanelBtn:hover { background:var(--accent-color); color:black; }
+
+#hud{
+  position:absolute;
+  bottom:16px;
+  left:50%;
+  transform:translateX(-50%);
+  display:flex;
+  gap:12px;
+  background:var(--panel-bg);
+  padding:8px 12px;
+  border-radius:8px;
+  border:1px solid var(--accent-color);
+  font-size:14px;
+}
+
+.bar{
+  width:120px;
+  height:12px;
+  background:#002244;
+  border:1px solid var(--accent-color);
+  position:relative;
+  border-radius:4px;
+}
+
+.fill{
+  height:100%;
+  background:var(--accent-color);
+  width:100%;
+  border-radius:4px;
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<button id="togglePanelBtn">Toggle Info Panel</button>
+
+<div id="infoPanel">
+  <h3 id="infoTitle">Welcome Pilot</h3>
+  <div id="infoContent">
+    <p>Earth has been infected by a deadly virus. Your mission: escape to a habitable planet.</p>
+    <p>Click "Select Planet" to choose your destination.</p>
+  </div>
+  <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+    <button onclick="showPlanetProps()" class="btn">Planetary</button>
+    <button onclick="showOrbitalProps()" class="btn">Orbital</button>
+    <button onclick="showStellarProps()" class="btn">Stellar</button>
+    <button onclick="showRadiationProps()" class="btn">Radiation</button>
+  </div>
+</div>
+
+<div id="hud">
+  <div>Health <span id="healthValue">100%</span>
+    <div class="bar"><div id="healthBar" class="fill"></div></div>
+  </div>
+  <div>Hunger <span id="hungerValue">80%</span>
+    <div class="bar"><div id="hungerBar" class="fill" style="width:80%"></div></div>
+  </div>
+  <div>Oxygen <span id="oxygenValue">100%</span>
+    <div class="bar"><div id="oxygenBar" class="fill"></div></div>
+  </div>
+  <div>Fuel <span id="fuelValue">100%</span>
+    <div class="bar"><div id="fuelBar" class="fill"></div></div>
+  </div>
+</div>
+
+<script>
+// =================== Data ===================
+const planets = {
+"W7-21":{
+name:"W7-21",
+planetaryProps:`Radius: 10,551,690.55 m<br>Mass: 2.568 × 10^25 kg (4.3 M⊕)<br>Gravity: 15.38 m/s²`,
+orbitalProps:`Orbit Period: 17.8 days<br>Orbit Radius: 1.26 × 10^10 m (0.0842 AU)<br>Habitable Zone: 0.04 AU<br>Time in Habitable Zone: 351.4 Gy`,
+stellarProps:`Star Class: M3<br>Mass: 5.00 × 10^29 kg<br>Radius: 1.8 × 10^8 m<br>Luminosity: 1.76 × 10^25 W<br>Temp: 3500 K<br>Color: Red-Orange`,
+radiation:`Stellar Flux at Surface: 8500 W/m²<br>Brightness from Earth: 7.8 × 10^-11 W/m²`
+},
+"X9-Zenith":{
+name:"X9-Zenith",
+planetaryProps:`Radius: 7,500,000 m<br>Mass: 1.8 × 10^25 kg<br>Gravity: 9.8 m/s²`,
+orbitalProps:`Orbit Period: 120 days<br>Orbit Radius: 0.3 AU`,
+stellarProps:`Star Class: K2<br>Mass: 1.0 × 10^30 kg<br>Temp: 4700 K`,
+radiation:`Radiation: 4300 W/m²`
+},
+"Orion-5":{
+name:"Orion-5",
+planetaryProps:`Radius: 12,000,000 m<br>Mass: 3.0 × 10^25 kg<br>Gravity: 18.2 m/s²`,
+orbitalProps:`Orbit Period: 45 days<br>Orbit Radius: 0.14 AU`,
+stellarProps:`Star Class: M1<br>Mass: 6.0 × 10^29 kg<br>Temp: 3600 K`,
+radiation:`Radiation: 6200 W/m²`
+}
+};
+
+let selectedPlanet = null;
+
+// =================== Canvas Setup ===================
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+let W=window.innerWidth,H=window.innerHeight;
+canvas.width=W; canvas.height=H;
+window.addEventListener('resize',()=>{W=window.innerWidth;H=window.innerHeight;canvas.width=W;canvas.height=H;});
+
+// =================== Stars ===================
+let stars=[];
+function resetStars(count=300){
+stars=[];
+for(let i=0;i<count;i++){
+stars.push({x:Math.random()*W,y:Math.random()*H,z:Math.random()*1+0.1,size:Math.random()*2+0.5});
+}}
+resetStars();
+
+// =================== Draw Functions ===================
+function clear(){ctx.fillStyle="#000011";ctx.fillRect(0,0,W,H);}
+function drawStarfield(speed=1){
+for(let s of stars){
+s.y+=4*speed*s.z;
+if(s.y>H){s.y=0;s.x=Math.random()*W;s.z=Math.random()*1+0.1;s.size=Math.random()*2+0.5;}
+ctx.fillStyle=`rgba(255,255,255,${0.5+s.z*0.5})`;
+ctx.beginPath();
+ctx.arc(s.x,s.y,s.size,0,Math.PI*2);ctx.fill();
+}}
+
+function drawShip(){
+const cx=W/2,cy=H*0.8;
+ctx.fillStyle="#00f0ff";
+ctx.beginPath();
+ctx.moveTo(cx,cy-20);
+ctx.lineTo(cx-15,cy+20);
+ctx.lineTo(cx+15,cy+20);
+ctx.closePath();
+ctx.fill();
+ctx.fillStyle="#002244";
+ctx.fillRect(cx-7,cy-7,14,12);
+ctx.fillStyle="#00f0ff";
+ctx.fillRect(cx-25,cy+5,20,5);
+ctx.fillRect(cx+5,cy+5,20,5);
+}
+
+// =================== Arrival ===================
+function drawPlanetSurface(){
+const groundTop=H*0.65;
+ctx.fillStyle="#222244";
+ctx.fillRect(0,groundTop,W,H-groundTop);
+// craters
+for(let i=0;i<W;i+=60){
+ctx.fillStyle=(i%120===0)?"#110022":"#222244";
+ctx.beginPath();
+ctx.ellipse(i+30,groundTop+10,20,6,0,0,Math.PI*2);
+ctx.fill();
+}
+}
+
+// =================== Flow ===================
+let mode="intro",t=0,lastFrame=performance.now(),travelStart=0,travelDuration=9000;
+
+// =================== Info Panel ===================
+const infoPanel=document.getElementById('infoPanel');
+const infoTitle=document.getElementById('infoTitle');
+const infoContent=document.getElementById('infoContent');
+
+function toggleInfoPanel(){infoPanel.style.display=(infoPanel.style.display==="none")?"block":"none";}
+document.getElementById('togglePanelBtn').addEventListener('click',toggleInfoPanel);
+
+function showPlanetProps(){if(!selectedPlanet)return;infoTitle.innerText=selectedPlanet.name+" — Planetary";infoContent.innerHTML=selectedPlanet.planetaryProps;}
+function showOrbitalProps(){if(!selectedPlanet)return;infoTitle.innerText=selectedPlanet.name+" — Orbital";infoContent.innerHTML=selectedPlanet.orbitalProps;}
+function showStellarProps(){if(!selectedPlanet)return;infoTitle.innerText=selectedPlanet.name+" — Stellar";infoContent.innerHTML=selectedPlanet.stellarProps;}
+function showRadiationProps(){if(!selectedPlanet)return;infoTitle.innerText=selectedPlanet.name+" — Radiation";infoContent.innerHTML=selectedPlanet.radiation;}
+
+// =================== Select Planet ===================
+function startSelectionMode(){
+let choice=prompt("Choose a planet by name:\n1. W7-21\n2. X9-Zenith\n3. Orion-5\n\nType name exactly");
+if(!choice)return;if(!planets[choice]){alert("Unknown planet name.");return;}
+selectedPlanet=planets[choice];
+beginTravel();
+}
+
+function beginTravel(){
+mode="traveling";t=0;travelStart=performance.now();
+infoTitle.innerText="Traveling to "+selectedPlanet.name;infoContent.innerHTML="Flight in progress...";
+resetStars();
+}
+
+// =================== Animation ===================
+function animate(now){
+const dt=now-lastFrame;lastFrame=now;t+=dt;
+clear();
+
+if(mode==="intro"){
+drawStarfield(0.1);
+drawShip();
+}else if(mode==="traveling"){
+drawStarfield(1.2);
+drawShip();
+const elapsed=now-travelStart;
+const pct=Math.min(1,elapsed/travelDuration);
+infoTitle.innerText="Traveling to "+selectedPlanet.name+" — "+Math.floor(pct*100)+"%";
+if(elapsed>=travelDuration){mode="arrived";}
+}else if(mode==="arrived"){
+drawStarfield(0.1);
+drawPlanetSurface();
+drawShip();
+}else{drawStarfield(0.1);drawShip();}
+
+requestAnimationFrame(animate);
+}
+animate();
+
+// =================== HUD Bars ===================
+let health=100,hunger=80,oxygen=100,fuel=100;
+setInterval(()=>{
+hunger=Math.max(0,hunger-0.02);
+if(hunger<20)health=Math.max(0,health-0.01);
+oxygen=Math.max(0,oxygen-0.03);
+fuel=Math.max(0,fuel-0.015);
+document.getElementById('healthBar').style.width=health+'%';
+document.getElementById('hungerBar').style.width=hunger+'%';
+document.getElementById('oxygenBar').style.width=oxygen+'%';
+document.getElementById('fuelBar').style.width=fuel+'%';
+document.getElementById('healthValue').textContent=Math.round(health)+'%';
+document.getElementById('hungerValue').textContent=Math.round(hunger)+'%';
+document.getElementById('oxygenValue').textContent=Math.round(oxygen)+'%';
+document.getElementById('fuelValue').textContent=Math.round(fuel)+'%';
+},150);
+</script>
+</body>
+</html>
